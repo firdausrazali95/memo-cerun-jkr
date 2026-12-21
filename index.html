@@ -690,9 +690,9 @@ function updatePreview() {
     return;
   }
 
-  tbody.innerHTML = selected.map(s => `
+  tbody.innerHTML = selected.map((s, i) => `
     <tr>
-      <td class="center">${s.no}</td>
+      <td class="center">${i + 1}</td>
       <td class="center"><strong>${s.id}</strong></td>
       <td>${s.loc}</td>
       <td>${s.coord}</td>
