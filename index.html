@@ -367,22 +367,37 @@
       transition: width 0.2s;
     }
 
-    .print-header-space,
-    .print-footer-space {
+    #printContainer {
       display: none;
     }
 
-    table.print-wrapper {
+    .print-page {
+      background: #ffffff;
+      color: #111827;
+      display: flex;
+      flex-direction: column;
       width: 100%;
-      border-collapse: collapse;
-      border: none;
     }
-    table.print-wrapper > thead > tr > td,
-    table.print-wrapper > tbody > tr > td,
-    table.print-wrapper > tfoot > tr > td {
-      border: none;
-      padding: 0;
-      vertical-align: top;
+
+    .print-footer-row {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1.5px solid #000000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: bold;
+      color: #000000;
+      letter-spacing: 0.3px;
+    }
+
+    .print-page-num {
+      white-space: nowrap;
+      font-size: 0.8rem;
+      font-weight: bold;
+      color: #111827;
+      margin-left: 12px;
     }
 
     @media print {
@@ -396,71 +411,66 @@
       }
       .no-print { display: none !important; }
       .app-container { display: block; max-width: 100%; margin: 0; padding: 0; }
-      .paper {
-        box-shadow: none;
-        border-radius: 0;
+      #memoPreview { display: none !important; }
+      #printContainer {
+        display: block !important;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      .print-page {
+        width: 100%;
+        height: 273mm;
+        box-sizing: border-box;
         padding: 0;
         margin: 0;
-        min-height: auto;
-        height: auto;
-        display: block;
+        display: flex;
+        flex-direction: column;
+        page-break-after: always;
+        break-after: page;
+        overflow: hidden;
       }
-      .memo-header {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        background: #ffffff;
-        padding: 0 0 8px 0;
-        margin: 0;
-        height: 28mm;
-        border-bottom: 2.5px solid #111827;
-        z-index: 1000;
+      .print-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
       }
-      .memo-header .memo-logo {
+      .print-page .memo-header {
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        flex-shrink: 0;
+      }
+      .print-page .memo-logo {
         width: 78px;
         height: 78px;
       }
-      .memo-footer {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        background: #ffffff;
-        padding: 6px 0 0 0;
-        margin: 0;
-        height: 9mm;
-        border-top: 1.5px solid #000000;
-        z-index: 1000;
+      .print-page .memo-date {
+        margin: 0 0 8px 0;
+        flex-shrink: 0;
       }
-      .print-header-space {
-        display: block;
-        height: 32mm;
+      .print-page .memo-body {
+        margin-bottom: 8px;
+        font-size: 0.84rem;
+        line-height: 1.42;
+        flex-shrink: 0;
       }
-      .print-footer-space {
-        display: block;
-        height: 12mm;
+      .print-page table.memo-table {
+        margin-top: 4px;
+        font-size: 0.78rem;
       }
-      table.print-wrapper { width: 100%; }
-      table.print-wrapper > thead { display: table-header-group; }
-      table.print-wrapper > tfoot { display: table-footer-group; }
-      table.memo-table thead { display: table-header-group; }
-      table.memo-table tr {
+      .print-page table.memo-table th,
+      .print-page table.memo-table td {
+        padding: 5px 7px;
+      }
+      .print-page table.memo-table tr {
         break-inside: avoid;
         page-break-inside: avoid;
       }
+      .print-footer-row {
+        flex-shrink: 0;
+      }
       @page {
         size: A4 portrait;
-        margin: 10mm 14mm 15mm 14mm;
-        @bottom-right {
-          content: "Muka surat " counter(page) " / " counter(pages);
-          font-family: Arial, Helvetica, sans-serif;
-          font-size: 8.5pt;
-          font-weight: bold;
-          color: #111827;
-          vertical-align: top;
-          padding-top: 2mm;
-        }
+        margin: 11mm 13mm 11mm 13mm;
       }
     }
   </style>
@@ -558,7 +568,7 @@
     </details>
 
     <div class="btn-group">
-      <button class="btn-blue" onclick="window.print()">Cetak / Simpan PDF</button>
+      <button class="btn-blue" onclick="printMemo()">Cetak / Simpan PDF</button>
       <button class="btn-green" onclick="copyWhatsApp()">Salin untuk WhatsApp</button>
     </div>
   </div>
@@ -606,6 +616,7 @@
     </div>
   </div>
 </div>
+<div id="printContainer"></div>
 
 <div class="toast" id="toast">Teks berjaya disalin!</div>
 
@@ -1027,6 +1038,144 @@ function setupOCRDropzone() {
     }
   });
 }
+
+function buildPrintPages() {
+  const container = document.getElementById("printContainer");
+  container.innerHTML = "";
+
+  const leftSrc = document.getElementById("logoLeftPreview").src;
+  const rightSrc = document.getElementById("logoRightPreview").src;
+  const dateText = document.getElementById("previewDate").textContent;
+  const intro1Text = document.getElementById("intro1").value;
+  const intro2Text = document.getElementById("intro2").value;
+
+  const selected = stations.filter(s => state[s.id] && state[s.id].checked);
+
+  // Measure height in px using an off-screen A4-sized box matching @media print
+  const measureWrap = document.createElement("div");
+  measureWrap.style.cssText = "position:fixed; left:-9999px; top:0; width:184mm; visibility:hidden; background:#fff; color:#111827;";
+  document.body.appendChild(measureWrap);
+
+  // Estimate usable height for 1 A4 page (273mm in px)
+  const heightProbe = document.createElement("div");
+  heightProbe.style.cssText = "height:273mm; width:1px;";
+  measureWrap.appendChild(heightProbe);
+  const pageMaxPx = heightProbe.getBoundingClientRect().height;
+  measureWrap.removeChild(heightProbe);
+
+  const headerHtml = `
+    <div class="memo-header" style="margin-bottom:10px; padding-bottom:8px; flex-shrink:0;">
+      <img class="memo-logo" alt="Logo JKR" src="${leftSrc}" style="width:78px; height:78px; object-fit:contain; display:block;" />
+      <div class="memo-title-block">
+        <h2>MAKLUMAN TERKINI</h2>
+        <h3>STATUS AMARAN AWAL TANAH RUNTUH</h3>
+      </div>
+      <img class="memo-logo" alt="Logo Cerun Yang Selamat" src="${rightSrc}" style="width:78px; height:78px; object-fit:contain; display:block;" />
+    </div>`;
+
+  const theadHtml = `
+    <thead>
+      <tr>
+        <th style="width:40px;">No</th>
+        <th style="width:72px;">Stesen ID</th>
+        <th>Lokasi</th>
+        <th style="width:142px;">Koordinat</th>
+        <th style="width:125px;">Daerah/Negeri</th>
+        <th style="width:98px;">Status<br>Amaran</th>
+      </tr>
+    </thead>`;
+
+  const makePageEl = (isFirst) => {
+    const page = document.createElement("div");
+    page.className = "print-page";
+    page.innerHTML = headerHtml;
+    if (isFirst) {
+      const dateDiv = document.createElement("div");
+      dateDiv.className = "memo-date";
+      dateDiv.style.margin = "0 0 8px 0";
+      dateDiv.textContent = dateText;
+      page.appendChild(dateDiv);
+
+      const p1 = document.createElement("div");
+      p1.className = "memo-body";
+      p1.style.cssText = "margin-bottom:8px; font-size:0.84rem; line-height:1.42;";
+      p1.textContent = intro1Text;
+      page.appendChild(p1);
+
+      const p2 = document.createElement("div");
+      p2.className = "memo-body";
+      p2.style.cssText = "margin-bottom:8px; font-size:0.84rem; line-height:1.42;";
+      p2.textContent = intro2Text;
+      page.appendChild(p2);
+    }
+
+    const tbl = document.createElement("table");
+    tbl.className = "memo-table";
+    tbl.style.cssText = "margin-top:4px; font-size:0.78rem;";
+    tbl.innerHTML = theadHtml + "<tbody></tbody>";
+    page.appendChild(tbl);
+
+    const ftr = document.createElement("div");
+    ftr.className = "print-footer-row";
+    ftr.innerHTML = `<span>CAWANGAN KEJURUTERAAN CERUN | JABATAN KERJA RAYA MALAYSIA</span><span class="print-page-num"></span>`;
+    page.appendChild(ftr);
+
+    return page;
+  };
+
+  const pages = [];
+  if (selected.length === 0) {
+    const p = makePageEl(true);
+    p.querySelector("tbody").innerHTML = `<tr><td colspan="6" class="center" style="color:#6b7280; padding:18px;">Sila pilih stesen atau gunakan kotak Tampal Pintar SAATR di panel sebelah.</td></tr>`;
+    pages.push(p);
+  } else {
+    let curPage = makePageEl(true);
+    curPage.style.height = pageMaxPx + "px";
+    measureWrap.appendChild(curPage);
+    let curTbody = curPage.querySelector("tbody");
+    pages.push(curPage);
+
+    selected.forEach((s, i) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="center" style="padding:5px 7px;">${i + 1}</td>
+        <td class="center" style="padding:5px 7px;"><strong>${s.id}</strong></td>
+        <td style="padding:5px 7px;">${s.loc}</td>
+        <td style="padding:5px 7px;">${s.coord}</td>
+        <td style="padding:5px 7px;">${s.area}</td>
+        <td class="status-cell ${getBadgeClass(state[s.id].status)}" style="padding:5px 7px;">${state[s.id].status}</td>
+      `;
+      curTbody.appendChild(tr);
+
+      // Check if page content overflows its fixed A4 height (with 8px safety buffer)
+      if (curPage.scrollHeight > curPage.clientHeight + 2 && curTbody.children.length > 1) {
+        curTbody.removeChild(tr);
+        curPage = makePageEl(false);
+        curPage.style.height = pageMaxPx + "px";
+        measureWrap.appendChild(curPage);
+        curTbody = curPage.querySelector("tbody");
+        curTbody.appendChild(tr);
+        pages.push(curPage);
+      }
+    });
+  }
+
+  document.body.removeChild(measureWrap);
+
+  const totalPages = pages.length;
+  pages.forEach((p, idx) => {
+    p.style.height = "";
+    p.querySelector(".print-page-num").textContent = `Muka surat ${idx + 1} / ${totalPages}`;
+    container.appendChild(p);
+  });
+}
+
+function printMemo() {
+  buildPrintPages();
+  window.print();
+}
+
+window.addEventListener("beforeprint", buildPrintPages);
 
 // Init
 document.getElementById("memoDate").value = new Date().toISOString().split("T")[0];
